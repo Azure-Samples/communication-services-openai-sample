@@ -5,118 +5,62 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 import express from 'express';
-import cors from 'cors';
-import createError from 'http-errors';
 import logger from 'morgan';
 import path from 'path';
 import http from 'http';
 import WebSocket from 'ws';
 
+import { MEDIA_STREAMING_PATH } from './constants';
+import { isFromCallAutomation, requireAppServiceUser, requireCallAutomation, requireLocalHost } from './utils/auth';
 import { initWebsocket } from './utils/azureOpenAiService';
 import { processWebsocketMessageAsync } from './utils/mediaStreamingHandler';
 
 import issueToken from './routes/issueToken';
-import refreshToken from './routes/refreshToken';
-import getEndpointUrl from './routes/getEndpointUrl';
 import callAutomationEvent from './routes/callAutomationEvent';
-
-
-// Import the new SSE router
 import agentStatusEventsRouter from './routes/agentStatusEvents';
-import callAutomationEventRouter from './routes/callAutomationEvent';
-import { CommunicationIdentityClient } from '@azure/communication-identity';
-import getClientConfig from './routes/getClientConfig';
 import joinGroupCallWithAutomation from './routes/joinGroupCallWithAutomation';
-import { getServerConfig } from './utils/getConfig';
-import { tokenController } from './controllers/tokenController';
 
-const app = express();
-
-const allowedOrigins = [
-  "http://localhost:3000", // Example: add your frontend URL here
-  getServerConfig().clientOriginUrl
-  
-];
-
-const corsOptions: cors.CorsOptions = {
-  origin: (origin, callback) => {
-    // Allow requests with no origin (like mobile apps or curl requests)
-    if (!origin) return callback(null, true);
-    if (
-      origin.startsWith('https://') &&
-      origin.endsWith('.app.github.dev')
-    ) {
-      return callback(null, true);
-    }
-    const normalizedOrigin = origin.replace(/\/$/, '');
-    if (!allowedOrigins.map(o => o.replace(/\/$/, '')).includes(normalizedOrigin)) {
-      const msg = 'The CORS policy for this site does not allow access from the specified Origin.';
-      return callback(new Error(msg), false);
-    }
-    return callback(null, true);
-  },
-  credentials: true
-};
-
-app.use(cors(corsOptions));
-
-app.use(logger('tiny'));
-app.use(express.json({ limit: '50mb' }));
-app.use(express.urlencoded({ extended: false }));
-app.use(express.static(path.resolve(__dirname, 'build')));
-
-// Add this to your route registrations
-app.use('/joinGroupCallWithAutomation', joinGroupCallWithAutomation);
-
-app.use('/api/config', getClientConfig);
-
-app.use('/callAutomationEvent', callAutomationEvent);
-
-// Register existing routes
-app.use('/api/callAutomationEvents', callAutomationEventRouter);
-
-// Register the new SSE route
-app.use('/api/agentStatusEvents', agentStatusEventsRouter);
+// App Service sets this variable on every app it runs.
+const isAppService = Boolean(process.env.WEBSITE_SITE_NAME);
 
 /**
- * route: /refreshToken
- * purpose: Chat,Calling: get a new token
+ * Routes for the browser. They create access tokens and connect the AI agent to calls, so they must never be reachable
+ * without one of the checks below.
  */
-app.use('/refreshToken', cors(), refreshToken);
+const browserApi = express.Router();
+browserApi.use(express.json());
+browserApi.use(express.static(path.resolve(__dirname, 'build')));
+browserApi.use('/token', issueToken);
+browserApi.use('/joinGroupCallWithAutomation', joinGroupCallWithAutomation);
+browserApi.use('/api/agentStatusEvents', agentStatusEventsRouter);
 
 /**
- * route: /getEndpointUrl
- * purpose: Chat,Calling: get the endpoint url of ACS resource
+ * Public server. Call Automation reaches it from the internet, so its routes only accept Call Automation tokens.
  */
-app.use('/getEndpointUrl', cors(), getEndpointUrl);
+const callbackApp = express();
+callbackApp.use(logger('tiny'));
+callbackApp.use('/callAutomationEvent', requireCallAutomation, express.json({ limit: '50mb' }), callAutomationEvent);
+if (isAppService) {
+  callbackApp.use(requireAppServiceUser, browserApi);
+}
+export const callbackServer = http.createServer(callbackApp);
 
 /**
- * route: /token
- * purpose: Chat,Calling: get ACS token with the given scope
+ * Local server for the browser API, which the client's development server proxies to. App Service exposes one port, so
+ * there the public server serves the browser API to signed-in users instead.
  */
-app.use('/token', cors(), issueToken);
-
-// catch 404 and forward to error handler
-app.use(function (req, res, next) {
-  next(createError(404));
-});
-
-const identityClient = new CommunicationIdentityClient(getServerConfig().resourceConnectionString);
-
-app.get('/api/token', tokenController(identityClient));
-
-const port = parseInt('8080');
-app.set('port', port);
-
-/**
- * Create HTTP server.
- */
-const server = http.createServer(app);
+const localApp = express();
+localApp.use(logger('tiny'), requireLocalHost, browserApi);
+export const localServer = isAppService ? undefined : http.createServer(localApp);
 
 /**
  * Websocket for receiving mediastreaming
  */
-const wss = new WebSocket.Server({ server });
+const wss = new WebSocket.Server({
+  server: callbackServer,
+  path: MEDIA_STREAMING_PATH,
+  verifyClient: async ({ req }, done) => done(await isFromCallAutomation(req), 401)
+});
 
 wss.on('connection', async (ws: WebSocket) => {
   ws.on('open', () => {
@@ -154,5 +98,3 @@ wss.on('connection', async (ws: WebSocket) => {
   // Ensure the client expects this message format.
   ws.send(JSON.stringify({ type: 'connection_ack', message: 'Welcome to the WebSocket server!' }));
 });
-
-export default server;

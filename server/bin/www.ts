@@ -4,16 +4,22 @@
 // Load environment variables first
 import 'dotenv/config';
 
-import server from '../src/app';
+import { callbackServer, localServer } from '../src/app';
+import { LOCAL_API_PORT } from '../src/constants';
 
 const port = normalizePort(process.env.PORT || '8080');
 
-server.listen(port, () => {
+callbackServer.listen(port, () => {
   console.log(`Server listening on port ${port}`);
 });
 
-server.on('error', onError);
-server.on('listening', onListening);
+callbackServer.on('error', onError);
+callbackServer.on('listening', onListening);
+
+// Loopback only: this port must not be reachable from other machines.
+localServer?.listen(LOCAL_API_PORT, '127.0.0.1', () => {
+  console.log(`Browser API listening on http://127.0.0.1:${LOCAL_API_PORT}`);
+});
 
 /**
  * Normalize a port into a number, string, or false.
@@ -58,7 +64,7 @@ function onError(error: NodeJS.ErrnoException): void {
  * Event listener for HTTP server "listening" event.
  */
 function onListening(): void {
-  const addr = server.address();
+  const addr = callbackServer.address();
   const bind = typeof addr === 'string' ? 'pipe ' + addr : addr ? 'port ' + addr.port : '';
   console.log('Listening on ' + bind);
 }

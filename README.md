@@ -55,16 +55,23 @@ Create a `.env` file in the `/server` directory. You can use the `.env.template`
 The following environment variables are required:
 
 -   `RESOURCE_CONNECTION_STRING`: Your [Azure Communication Services](https://learn.microsoft.com/en-us/azure/communication-services/quickstarts/create-communication-resource?tabs=windows&pivots=platform-azp) connection string.
--   `ENDPOINT_URL`: The endpoint URL for your [Azure Communication Services](https://learn.microsoft.com/en-us/azure/communication-services/quickstarts/create-communication-resource?tabs=windows&pivots=platform-azp) resource.
+-   `ACS_RESOURCE_ID`: The immutable resource ID of the same resource. See [how to find it](https://learn.microsoft.com/azure/communication-services/quickstarts/voice-video-calling/get-resource-id). The server uses it to check that callbacks and media streams come from your resource, and rejects them until it is set.
 -   `AZURE_OPENAI_SERVICE_KEY`: The API key for your Azure OpenAI service. See [instructions](https://learn.microsoft.com/en-us/azure/ai-foundry/openai/how-to/create-resource?pivots=web-portal)
 -   `AZURE_OPENAI_SERVICE_ENDPOINT`: The endpoint for your Azure OpenAI service.
 -   `AZURE_OPENAI_SERVICE_DEPLOYMENT_MODEL_NAME`: The name of your [deployed OpenAI model](https://learn.microsoft.com/en-us/azure/ai-foundry/openai/concepts/models?tabs=global-standard%2Cstandard-chat-completions#model-summary-table-and-region-availability). i.e. gpt-4o-realtime-preview, gpt-4o-mini-realtime-preview
 -   `AZURE_OPENAI_PROMPT_INSTRUCTIONS`: The system prompt/instructions for the Azure OpenAI assistant. If not provided, a default prompt will be used.
 -   `SERVER_CALLBACK_URI`: Set value after Devtunnel is created and hosted. The publicly accessible URL for your server, used for Call Automation callbacks. For local development, you can use a tunneling service like [Azure Devtunnels](https://learn.microsoft.com/en-us/azure/developer/dev-tunnels/get-started?tabs=macos).
--   `CLIENT_ORIGIN_URL`: The origin URL of your client application (e.g., `http://localhost:3000` for local development or your Codespaces/GitHub Codespaces URL). This is required for CORS configuration to allow your frontend to communicate with the backend.
 
 **Note:**  
-Set `SERVER_CALLBACK_URI` and `CLIENT_ORIGIN_URL` values after Devtunnel is created and hosted. For Codespace, these values are set by adding `8080` and `3000` ports.
+Set the `SERVER_CALLBACK_URI` value after Devtunnel is created and hosted. For Codespace, this value is set by adding port `8080`.
+
+#### Ports
+
+| Port | Used by | Who can reach it |
+| --- | --- | --- |
+| 8080 | Call Automation callbacks and media streaming | Public. The server only accepts requests signed by Call Automation for your resource. |
+| 8081 | The browser API, which creates access tokens and connects the AI agent | This machine only. |
+| 3000 | The client, which forwards API requests to port 8081 | Keep it private. Anyone who can open it can use your Azure Communication Services and Azure OpenAI resources. |
 
 ---
 
@@ -93,16 +100,12 @@ Codespaces will generate URLs like:
 
 
 **Note:**
-If you would like your client to be publically accessible you will need to set the port 3000 visibility to public as well.
+Keep the visibility of port 3000 set to private.
 
 
 
-**Step 3: Confirm client and server url environment variables**  
-Confirm that `SERVER_CALLBACK_URI` and `CLIENT_ORIGIN_URL` are set to your codespaces forwarded ports.
-
-i.e.
-- `SERVER_CALLBACK_URI` on your Codespace public server URL (e.g., `https://<your-codespace-id>-8080.app.github.dev`).
-- `CLIENT_ORIGIN_URL` on your Codespace public client URL (e.g., `https://<your-codespace-id>-3000.app.github.dev`).
+**Step 3: Confirm the server url environment variable**  
+Confirm that `SERVER_CALLBACK_URI` is set to your Codespace public server URL (e.g., `https://<your-codespace-id>-8080.app.github.dev`).
 
 
 **Step 4: (Optional) Customize the AI Agent's Instructions**
@@ -128,7 +131,7 @@ From the **root of the project folder**, run:
 npm run start
 ```
 
-The client development server will run on port 3000 and proxy API requests to the server on port 8080.
+The client development server will run on port 3000 and proxy API requests to the server on port 8081.
 
 
 **Step 6: Open the browser page**  
@@ -188,16 +191,23 @@ From the **root of the project folder**, run:
 npm run start
 ```
 
-The client development server will run on port 3000 and proxy API requests to the server on port 8080.
+The client development server will run on port 3000 and proxy API requests to the server on port 8081.
 
 **Step 6: Open the App**
 Open a new browser page to `http://localhost:3000`
 
 
----;
+---
 
-**Note:**  
-Make sure your CORS configuration in the server includes the correct `CLIENT_ORIGIN_URL` for your environment (local or Codespaces).
+### Hosting on Azure App Service
+
+On App Service, the browser API only answers users who signed in with [App Service Authentication](https://learn.microsoft.com/azure/app-service/overview-authentication-authorization). Before you deploy:
+
+1. Turn on App Service Authentication with an identity provider and require authentication.
+2. Add `/callAutomationEvent` and `/mediaStreaming` to [`excludedPaths`](https://learn.microsoft.com/azure/app-service/configure-authentication-file-based). Call Automation can't sign in, so the server checks its signed requests instead.
+3. Add the environment variables above as app settings.
+
+If you host the sample anywhere else, add your own user authentication in front of the browser API.
 
 
 ## Trademark
