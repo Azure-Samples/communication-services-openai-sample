@@ -17,7 +17,7 @@ import { v1 as createGUID } from 'uuid';
 import { LogoIcon, VideoIcon } from './constants';
 import { Stack } from '@fluentui/react';
 import { AzureCommunicationTokenCredential, CommunicationUserIdentifier } from '@azure/communication-common';
-import { AppConfigModel, fetchConfig, fetchTokenResponse } from '../utils/AppUtils';
+import { fetchTokenResponse } from '../utils/AppUtils';
 
 export const OpenAiWidget = (props: { setIsOpenCallback: Dispatch<SetStateAction<boolean>> }): JSX.Element => {
   const { setIsOpenCallback } = props;
@@ -29,27 +29,14 @@ export const OpenAiWidget = (props: { setIsOpenCallback: Dispatch<SetStateAction
   const [isAgentSpeakingViewActive, setIsAgentSpeakingViewActive] = useState(false); // Renamed for clarity
   const [isLoading, setIsLoading] = useState(false);
   const [currentCall, setCurrentCall] = useState<Call | undefined>(undefined);
-  const [clientConfig, setClientConfig] = useState<AppConfigModel>();
   const callAutomationStarted = useRef(false);
-
-  useEffect(() => {
-    const fetchData = async (): Promise<void> => {
-      try {
-        const config = await fetchConfig();
-        setClientConfig(config);
-      } catch (error) {
-        console.error('Error fetching configuration:', error);
-      }
-    };
-    fetchData();
-  }, []);
 
   // Effect for Server-Sent Events
   useEffect(() => {
-    if (!currentCall || !clientConfig) {
+    if (!currentCall) {
       return;
     }
-    const eventSource = new EventSource(`${clientConfig?.callbackUri}/api/agentStatusEvents`); // Ensure this path is correct
+    const eventSource = new EventSource('/api/agentStatusEvents');
     console.log('SSE: Connecting to server for agent status events...');
     eventSource.onmessage = (event) => {
       console.log('SSE: Received message from server:', event.data);
@@ -73,7 +60,7 @@ export const OpenAiWidget = (props: { setIsOpenCallback: Dispatch<SetStateAction
       console.log('SSE: Closing EventSource connection.');
       eventSource.close();
     };
-  }, [currentCall, clientConfig]); // Re-run effect if isAgentSpeakingViewActive changes
+  }, [currentCall]);
 
   const simulateServerRequest = (): Promise<boolean> => {
     return new Promise((resolve) => {
@@ -87,7 +74,6 @@ export const OpenAiWidget = (props: { setIsOpenCallback: Dispatch<SetStateAction
     (async () => {
       try {
         const { token, user } = await fetchTokenResponse();
-        console.log('Token fetched: ', token);
         console.log('User fetched: ', user);
         setUserIdentifier(user);
         setTokenCredential(new AzureCommunicationTokenCredential(token));

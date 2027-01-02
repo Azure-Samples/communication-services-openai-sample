@@ -2,6 +2,7 @@
 // Licensed under the MIT license.
 
 import { CallAutomationClient, CallLocator, MediaStreamingOptions } from '@azure/communication-call-automation';
+import { MEDIA_STREAMING_PATH } from '../constants';
 import { getServerConfig } from './getConfig';
 
 /**
@@ -27,7 +28,7 @@ export const connectGroupCallAutomation = async (serverCallId: string): Promise<
   const websocketUrl = getServerConfig().callbackUri.replace(/^https:\/\//, 'wss://');
 
   const mediaStreamingOptions: MediaStreamingOptions = {
-    transportUrl: websocketUrl + '/',
+    transportUrl: websocketUrl + MEDIA_STREAMING_PATH,
     transportType: 'websocket',
     contentType: 'audio',
     audioChannelType: 'unmixed',

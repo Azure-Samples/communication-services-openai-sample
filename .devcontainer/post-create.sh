@@ -19,12 +19,10 @@ else
     TARGET_FILE="$TEMPLATE_FILE"
 fi
 
-# Construct and set the dynamic URLs
-CLIENT_URL="https://${CODESPACE_NAME}-3000.${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN}"
+# Construct and set the dynamic URL
 SERVER_URL="https://${CODESPACE_NAME}-8080.${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN}"
-sed -i "s|^CLIENT_ORIGIN_URL=.*|CLIENT_ORIGIN_URL=${CLIENT_URL}|" "$TARGET_FILE"
 sed -i "s|^SERVER_CALLBACK_URI=.*|SERVER_CALLBACK_URI=${SERVER_URL}|" "$TARGET_FILE"
-echo "Successfully configured environment URLs in '$TARGET_FILE'."
+echo "Successfully configured the callback URL in '$TARGET_FILE'."
 
 
 # --- Part 2: Set Port Visibility ---
